@@ -93,6 +93,7 @@ DEPS_LICENCES = {
     "libvalkey": ("COPYING",),
     "linenoise": ("linenoise.c",),
     "lua": ("COPYRIGHT",),
+    "lz4": ("LICENSE",),
 }
 
 # In `deps/` and not redistributed code with a licence of its own, each for a stated reason. Named
