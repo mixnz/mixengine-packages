@@ -230,6 +230,7 @@ PRUNE = (f"bin/redis-benchmark{SUFFIX}", f"bin/redis-sentinel{SUFFIX}")
 # row here. That is the MariaDB lesson in one check — three separate archives shipped GPL binaries
 # with no licence text at all, and no smoke test could ever have shown it.
 DEPS_LICENCES = {
+    "croaring": "LICENSE",
     "fast_float": "fast_float.h",
     "fpconv": "LICENSE.txt",
     "hdr_histogram": "COPYING.txt",
