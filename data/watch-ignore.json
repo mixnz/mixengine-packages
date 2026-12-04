@@ -4,6 +4,10 @@
     "when; once the date passes the version is built again and only failures from that day count.",
     "Nothing here is permanent on purpose: the reason for setting a version aside can go away."
   ],
+  "mysql 8.4.13": {
+    "reason": "Oracle published no macOS x86_64 tarball for 8.4.13, and mysql.py refuses a version with an incomplete set of assets. Retried in case it is added later.",
+    "until": "2027-01-04"
+  },
   "mysql 8.0.45": {
     "reason": "Oracle published the Linux tarballs without detached signatures, and mysql.py refuses an unverified asset. Retried in case the signatures are added later.",
     "until": "2026-12-30"
