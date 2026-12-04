@@ -236,6 +236,13 @@ def configuration(work: Path, port: int, windows: bool) -> Path:
         "logging_collector = off",
         "log_destination = 'stderr'",
     ]
+    # PostgreSQL 19 added a third file beside hba and ident, and with `--config-file` pointing out of
+    # the data directory it no longer finds it ("does not know where to find the hosts configuration
+    # file"). The older majors reject the setting as unknown, so it is stated only when `initdb`
+    # actually put the file there rather than by comparing version numbers.
+    hosts = work / "data" / "pg_hosts.conf"
+    if hosts.is_file():
+        lines.append(f"hosts_file = '{hosts.as_posix()}'")
     if windows:
         # There is no Unix socket to place, and stating it empty is how a Windows configuration is
         # kept the same file with one line different rather than a second template.
