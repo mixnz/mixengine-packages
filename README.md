@@ -252,6 +252,7 @@ no AVX — so a daemon installing the pair reads each artifact's `requires` rath
 | **16** | ✅ | ✅ | ✅ | ✅ | ✅ | — |
 | **17** | ✅ | ✅ | ✅ | ✅ | ✅ | — |
 | **18** | ✅ | ✅ | ✅ | ✅ | ✅ | — |
+| **19** | ✅ | ✅ | ✅ | ✅ | ✅ | — |
 
 Windows on ARM is upstream's answer rather than this repository's: PostgreSQL does not compile there
 on any version offered here, and the cell opens when 19 ships.
@@ -268,6 +269,7 @@ on any version offered here, and the cell opens when 19 ships.
 | **8.6** | ✅ | ✅ | ✅ | ✅ | ✅ | — |
 | **8.8** | ✅ | ✅ | ✅ | ✅ | ✅ | — |
 | **8.10** | ✅ | ✅ | ✅ | ✅ | ✅ | — |
+| **8.12** | ✅ | ✅ | ✅ | ✅ | ✅ | — |
 
 The floor is 7.2 because that is the oldest line upstream still patches *and* the last one under a
 BSD licence. Windows x86_64 is the same source compiled against Cygwin rather than ported, with
@@ -289,6 +291,7 @@ will do, so Windows starts at 7.4 and 7.2 ships the four cells it can.
 | **8.1** | ✅ | ✅ | ✅ | ✅ | ✅ | — |
 | **9.0** | ✅ | ✅ | ✅ | ✅ | ✅ | — |
 | **9.1** | ✅ | ✅ | ✅ | ✅ | ✅ | — |
+| **9.2** | ✅ | ✅ | ✅ | ✅ | ✅ | — |
 
 The Redis row's BSD continuation: Valkey forked from Redis 7.2.4 and is BSD-3-Clause on every line,
 built here the way Redis is. The two empty Windows columns are Redis's too — no Cygwin for ARM64, and
