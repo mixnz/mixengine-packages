@@ -335,13 +335,21 @@ def smoke(tree: Path, version: str, provides: dict[str, str]) -> dict:
     work = elsewhere.parent / "instance"
     work.mkdir(parents=True, exist_ok=True)
     config = work / "valkey.conf"
+    # **Cygwin's `select` backend caps the event loop at FD_SETSIZE (1024), and from 9.2 the server
+    # refuses to start above it** (`aeApiCreate` returns NULL, logged as "Failed creating the event
+    # loop" with a stale errno). Up to 9.1 the same oversized request was accepted silently. The
+    # default `maxclients 10000` settles at 3168 under this runtime's descriptor limit, which is
+    # still too many, so a Windows instance has to state a smaller one — whatever renders its
+    # configuration for a user does the same.
+    limit = "maxclients 512\n" if sys.platform == "win32" else ""
     config.write_text(
         f"bind 127.0.0.1\n"
         f"port {port}\n"
         f"dir \"{work.as_posix()}\"\n"
         f"save \"\"\n"
         f"appendonly no\n"
-        f"daemonize no\n",
+        f"daemonize no\n"
+        f"{limit}",
         encoding="utf-8",
     )
 
