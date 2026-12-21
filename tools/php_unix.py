@@ -46,6 +46,11 @@ import php_smoke
 import relocate
 
 SPC_VERSION = "2.8.5"
+# static-php-cli v2 cannot build PHP 8.6: its micro patch no longer applies to 8.6's sources. v3 can,
+# and is a rewrite with other options and environment names, so it is used only where it is needed
+# and the lines that build today keep the tool that builds them.
+SPC_V3_VERSION = "3.0.1"
+SPC_V3_FROM = (8, 6)
 SPC_URL = "https://github.com/crazywhalecc/static-php-cli/releases/download/{v}/spc-{target}.tar.gz"
 
 # Built as loadable modules rather than compiled in: a debugger nobody wants running by default is
@@ -109,8 +114,14 @@ def run(*command: str, cwd: Path | None = None, env: dict | None = None) -> str:
     return result.stdout
 
 
-def install_spc(work: Path, target: str) -> Path:
-    url = SPC_URL.format(v=SPC_VERSION, target=target)
+def spc_version(branch: str) -> str:
+    """The static-php-cli release that builds *branch*: v3 from PHP 8.6, v2 before it."""
+    parts = tuple(int(piece) for piece in branch.split("."))
+    return SPC_V3_VERSION if parts[:2] >= SPC_V3_FROM else SPC_VERSION
+
+
+def install_spc(work: Path, target: str, version: str) -> Path:
+    url = SPC_URL.format(v=version, target=target)
     print(f"fetching {url}")
     tarball = work / "spc.tar.gz"
     urllib.request.urlretrieve(url, tarball)
@@ -166,6 +177,10 @@ def build(spc: Path, work: Path, branch: str) -> Path:
         # the finished binary and recorded in the manifest rather than assumed, so the index can
         # state it and a client can refuse the install instead of producing a loader error.
         env["SPC_LIBC"] = "glibc"
+        if spc_version(branch) == SPC_V3_VERSION:
+            # v3 names this `SPC_TARGET`, which supersedes `SPC_LIBC`; `native-native-gnu` links the
+            # runner's own glibc, which is what `SPC_LIBC=glibc` meant in v2.
+            env["SPC_TARGET"] = "native-native-gnu"
 
     # No PHP release here was written for C23, and C23 removed the old-style function definition —
     # `bc_add(n1, n2, result, scale_min)` with the parameter types on the lines below it, which is
@@ -329,7 +344,7 @@ def main() -> None:
     operating_system, arch, target = host()
     work = Path(tempfile.mkdtemp(prefix="mixengine-php-"))
 
-    spc = install_spc(work, target)
+    spc = install_spc(work, target, spc_version(args.branch))
     buildroot = build(spc, work, args.branch)
     tree, provides, shared = assemble(buildroot, work)
     version, proof = smoke(tree, provides, shared)
@@ -351,7 +366,7 @@ def main() -> None:
         "os": operating_system,
         "arch": arch,
         "source": "built",
-        "recipe": f"static-php-cli {SPC_VERSION}",
+        "recipe": f"static-php-cli {spc_version(args.branch)}",
         "provides": provides,
         "extensions": {
             "static": sorted(static),
