@@ -25,6 +25,18 @@ same way. Both the addition and the removal are named in each archive's `mixengi
 under `upstream.added` and `upstream.removed`, so a reader comparing against upstream finds the
 difference stated rather than deducing it.
 
+One thing is added, and only on Linux, and only when upstream's archive asks for it: ncurses. The
+`_curses`, `_curses_panel` and `readline` modules of 3.14.11 were linked against the build image's
+own `libncursesw.so.6` and `libtinfo.so.6`, and the archive carries neither, so on a machine without
+them `import curses` and `import readline` fail while everything else passes. `tools/python.py`
+looks for dependencies that sit outside the tree and, when it finds any, copies them into `lib/`,
+points the modules that need them at that directory, and ships their licences beside them. A line
+whose upstream archive is self-contained bundles nothing and `upstream.added` says so by omission.
+The paths are named in `upstream.added`, and `lib/libncursesw.so.6`, which the pruning step had
+removed, is not also listed under `upstream.removed`. The glibc floor in `requires` is measured
+after this step, which is why 3.14.11 reads **2.34** where 3.14.10 read 2.17: the floor is a fact
+about the finished tree, not about what upstream's archive happened to need.
+
 **One decision was needed, and it is tkinter — dropped, on every cell.** Not for its size, though it
 is 11.7 MB of a 59.8 MB Windows archive, but because upstream ships a *different* tkinter to each
 half of the table: Windows gets Tk 8.6 with Tix 8.4.3 beside it, Unix gets Tk 9.0 with itcl and the
