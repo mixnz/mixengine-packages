@@ -42,6 +42,11 @@ on:
         required: false
         default: false
         type: boolean
+      fill:
+        description: 'Keep every asset already published and upload only the cells a release is missing. Use to complete a release that was published short.'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -202,7 +207,7 @@ jobs:
       - name: refuse to replace what is published
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 tools/no_clobber.py incoming ${{ inputs.replace && '--replace' || '' }}
+        run: python3 tools/no_clobber.py incoming ${{ inputs.replace && '--replace' || '' }} ${{ inputs.fill && '--fill' || '' }}
       # Also before anything is uploaded: a version missing a cell its README row promises is
       # not published at all. See tools/complete_cells.py.
       - name: refuse to publish a version with a missing cell

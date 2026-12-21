@@ -12,6 +12,7 @@ Run between download-artifact and the upload loop:
 
     python3 tools/no_clobber.py incoming            # fail if anything would be replaced
     python3 tools/no_clobber.py incoming --replace  # a person decided to replace; say what
+    python3 tools/no_clobber.py incoming --fill     # keep what is published, upload only the rest
 
 Nothing is uploaded when it refuses, so a refused run leaves every release exactly as it was.
 
@@ -57,14 +58,36 @@ def conflicts(plan: dict[str, list[str]], existing=published) -> dict[str, list[
     return found
 
 
+def drop(incoming: Path, clash: dict[str, list[str]]) -> int:
+    """Delete from *incoming* every file that clashes, and answer how many manifests are left.
+
+    This is how a release that was published short gets its missing cells without touching the
+    cells it has: the run builds everything, and what is already published is simply not uploaded.
+    """
+    for names in clash.values():
+        for name in names:
+            (incoming / name).unlink(missing_ok=True)
+    return len(list(incoming.glob("*.json")))
+
+
 def main(argv: list[str] | None = None, existing=published) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("incoming", type=Path)
-    parser.add_argument("--replace", action="store_true",
-                        help="a person chose to replace published assets")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--replace", action="store_true",
+                      help="a person chose to replace published assets")
+    mode.add_argument("--fill", action="store_true",
+                      help="keep published assets as they are and upload only what is missing")
     args = parser.parse_args(argv)
 
     clash = conflicts(planned(args.incoming), existing)
+    if args.fill:
+        for tag, names in clash.items():
+            print(f"::notice::{tag} keeps {', '.join(names)} as published")
+        if clash and drop(args.incoming, clash) == 0:
+            print("::error::every cell built is already published, so there is nothing to fill")
+            return 1
+        return 0
     for tag, names in clash.items():
         level = "warning" if args.replace else "error"
         print(f"::{level}::{tag} already has {', '.join(names)}")

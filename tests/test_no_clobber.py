@@ -63,6 +63,24 @@ class Main(unittest.TestCase):
             self.assertEqual(no_clobber.main([str(directory), "--replace"], existing=taken), 0)
         self.assertIn("::warning::ruby-3.4.10 already has", replaced.getvalue())
 
+    def test_fill_keeps_what_is_published_and_leaves_only_the_missing_cells(self):
+        directory = incoming(("go", "1.27.5", "linux-x86_64"), ("go", "1.27.5", "macos-aarch64"))
+        taken = lambda tag: {"go-1.27.5-linux-x86_64.tar.zst",  # noqa: E731
+                             "go-1.27.5-linux-x86_64.tar.zst.json"}
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(no_clobber.main([str(directory), "--fill"], existing=taken), 0)
+        self.assertEqual(sorted(path.name for path in directory.glob("*.json")),
+                         ["go-1.27.5-macos-aarch64.tar.zst.json"])
+        self.assertFalse((directory / "go-1.27.5-linux-x86_64.tar.zst").exists())
+
+    def test_fill_with_nothing_missing_is_an_error_rather_than_an_empty_upload(self):
+        directory = incoming(("go", "1.27.5", "linux-x86_64"))
+        taken = lambda tag: {"go-1.27.5-linux-x86_64.tar.zst",  # noqa: E731
+                             "go-1.27.5-linux-x86_64.tar.zst.json"}
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(no_clobber.main([str(directory), "--fill"], existing=taken), 1)
+        self.assertIn("nothing to fill", out.getvalue())
+
     def test_nothing_taken_passes(self):
         directory = incoming(("ruby", "3.4.11", "windows-x86_64"))
         self.assertEqual(no_clobber.main([str(directory)], existing=lambda tag: set()), 0)
@@ -79,6 +97,17 @@ class Workflows(unittest.TestCase):
             self.assertIn('gh release upload "$tag" "${assets[@]}" ${REPLACE:+--clobber}', text,
                           workflow.name)
             self.assertNotIn('"${assets[@]}" --clobber', text, workflow.name)
+
+    def test_every_build_workflow_offers_fill_and_checks_for_missing_cells_before_it_uploads(self):
+        root = Path(__file__).resolve().parent.parent / ".github" / "workflows"
+        for workflow in sorted(root.glob("build-*.yml")):
+            text = workflow.read_text(encoding="utf-8")
+            self.assertIn("\n      fill:\n", text, workflow.name)
+            self.assertIn("inputs.fill && '--fill'", text, workflow.name)
+            self.assertLess(text.index("tools/no_clobber.py incoming"),
+                            text.index("tools/complete_cells.py incoming"), workflow.name)
+            self.assertLess(text.index("tools/complete_cells.py incoming"),
+                            text.index('gh release upload "$tag"'), workflow.name)
 
 
 if __name__ == "__main__":
