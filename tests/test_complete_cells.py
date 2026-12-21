@@ -1,8 +1,4 @@
-import contextlib
-import io
-import json
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -34,26 +30,9 @@ ALL_FIVE = [("macos", "aarch64"), ("macos", "x86_64"), ("linux", "x86_64"), ("li
             ("windows", "x86_64")]
 
 
-def incoming(kind, version, cells):
-    directory = Path(tempfile.mkdtemp())
-    for os_name, arch in cells:
-        manifest = directory / f"{kind}-{version}-{os_name}-{arch}.tar.zst.json"
-        manifest.write_text(json.dumps(
-            {"kind": kind, "version": version, "os": os_name, "arch": arch}))
-    return directory
-
-
-def nothing_published(tag):
-    return set()
-
-
-def run(directory, existing=nothing_published):
-    readme = Path(tempfile.mkdtemp()) / "README.md"
-    readme.write_text(README, encoding="utf-8")
-    out = io.StringIO()
-    with contextlib.redirect_stdout(out):
-        code = complete_cells.main([str(directory), "--readme", str(readme)], existing)
-    return code, out.getvalue()
+def assets(kind, version, cells):
+    return {f"{kind}-{version}-{os_name}-{arch}.{'zip' if os_name == 'windows' else 'tar.zst'}{ext}"
+            for os_name, arch in cells for ext in ("", ".json")}
 
 
 class Contract(unittest.TestCase):
@@ -70,33 +49,54 @@ class Contract(unittest.TestCase):
         self.assertIsNone(complete_cells.promised(rules, "7.20.0"))
 
 
-class Main(unittest.TestCase):
-    def test_a_version_with_every_cell_passes(self):
-        code, _ = run(incoming("postgres", "18.7", ALL_FIVE))
-        self.assertEqual(code, 0)
+class Audit(unittest.TestCase):
+    rules = complete_cells.contract(README)
 
-    def test_a_version_missing_cells_is_refused_and_names_them(self):
-        code, out = run(incoming("postgres", "18.7", [("macos", "x86_64"), ("windows", "x86_64")]))
-        self.assertEqual(code, 1)
-        self.assertIn("postgres-18.7 is missing linux/aarch64, linux/x86_64, macos/aarch64", out)
+    def test_a_release_with_every_cell_is_not_reported(self):
+        releases = {"postgres-18.7": assets("postgres", "18.7", ALL_FIVE)}
+        self.assertEqual(complete_cells.audit(releases, self.rules), {})
 
-    def test_cells_already_on_the_release_count_as_present(self):
-        published = {"postgres-18.7-linux-x86_64.tar.zst.json",
-                     "postgres-18.7-linux-aarch64.tar.zst.json",
-                     "postgres-18.7-macos-aarch64.tar.zst.json"}
-        code, _ = run(incoming("postgres", "18.7", [("macos", "x86_64"), ("windows", "x86_64")]),
-                      lambda tag: published)
-        self.assertEqual(code, 0)
+    def test_a_release_short_of_cells_is_reported_with_exactly_those_cells(self):
+        have = [("macos", "x86_64"), ("windows", "x86_64")]
+        releases = {"postgres-18.7": assets("postgres", "18.7", have)}
+        self.assertEqual(complete_cells.audit(releases, self.rules),
+                         {"postgres-18.7": {("macos", "aarch64"), ("linux", "x86_64"),
+                                            ("linux", "aarch64")}})
 
     def test_a_cell_the_readme_declares_empty_is_not_required(self):
         four = [cell for cell in ALL_FIVE if cell != ("windows", "x86_64")]
-        code, _ = run(incoming("redis", "7.2.9", four))
-        self.assertEqual(code, 0)
+        releases = {"redis-7.2.9": assets("redis", "7.2.9", four)}
+        self.assertEqual(complete_cells.audit(releases, self.rules), {})
 
-    def test_a_version_under_no_row_only_warns(self):
-        code, out = run(incoming("postgres", "99.1", [("linux", "x86_64")]))
-        self.assertEqual(code, 0)
-        self.assertIn("::warning::postgres-99.1", out)
+    def test_releases_that_are_not_packages_or_fall_under_no_row_are_left_alone(self):
+        releases = {"index": {"index.json"}, "postgres-99.1": set(), "meilisearch-1.5": set()}
+        self.assertEqual(complete_cells.audit(releases, self.rules), {})
+
+    def test_an_archive_without_its_manifest_does_not_count_as_a_cell(self):
+        releases = {"postgres-18.7": {"postgres-18.7-linux-x86_64.tar.zst"}}
+        self.assertEqual(len(complete_cells.audit(releases, self.rules)["postgres-18.7"]), 5)
+
+
+class Dispatching(unittest.TestCase):
+    def test_a_version_never_built_by_a_release_run_is_dispatched(self):
+        self.assertTrue(complete_cells.should_dispatch(None)[0])
+
+    def test_a_failed_or_cancelled_last_build_is_dispatched_again(self):
+        self.assertTrue(complete_cells.should_dispatch(("completed", "failure"))[0])
+        self.assertTrue(complete_cells.should_dispatch(("completed", "cancelled"))[0])
+
+    def test_a_build_that_succeeded_and_left_the_cell_empty_is_not_run_again(self):
+        wanted, reason = complete_cells.should_dispatch(("completed", "success"))
+        self.assertFalse(wanted)
+        self.assertIn("publisher has nothing", reason)
+
+    def test_a_build_still_running_is_left_to_finish(self):
+        self.assertFalse(complete_cells.should_dispatch(("in_progress", ""))[0])
+
+    def test_the_version_input_is_named_the_way_each_workflow_names_it(self):
+        self.assertEqual(complete_cells.VERSION_INPUT.get("postgres"), "versions")
+        self.assertEqual(complete_cells.VERSION_INPUT.get("php"), "branch")
+        self.assertNotIn("node", complete_cells.VERSION_INPUT)
 
 
 if __name__ == "__main__":

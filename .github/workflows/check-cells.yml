@@ -1,0 +1,55 @@
+name: check every release has its cells
+
+# A version is built by one leg per cell, and a leg that is cancelled (a macOS runner that never
+# arrived), fails, or finds nothing to pack yet leaves the release published without that cell. The
+# release job does not stop for it, because the version is still installable everywhere else, so
+# nothing says a hole is there. This job is what says so: it compares every release with the table
+# in the README and runs the fill build for the ones that can use one.
+#
+# The fill build keeps every asset already published and uploads only the missing cells, so a
+# version's hashes never change. A version whose last build *succeeded* and still lacks the cell is
+# reported and not run again: the publisher has nothing for it, and the way out is a dash in the
+# README. See tools/complete_cells.py.
+on:
+  schedule:
+    # Thursday, and weekly for the same reason the other checks are: a job that reports more often
+    # than the thing it watches changes is a job people stop reading. A different day from the
+    # archive and dates checks, so separate red mails are separate subjects.
+    - cron: '41 5 * * 4'
+  workflow_dispatch:
+    inputs:
+      dispatch:
+        description: 'Run the fill build for every release that can use one. Off only lists what is missing.'
+        required: false
+        default: true
+        type: boolean
+  # The checker and the table it reads are what can change the answer.
+  push:
+    paths:
+      - 'tools/complete_cells.py'
+      - 'README.md'
+
+permissions:
+  contents: read
+  # To start the fill builds.
+  actions: write
+
+jobs:
+  cells:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: list the releases short of a cell, and fill them
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        # A push only lists: it should not start builds because a table was edited. A schedule and a
+        # dispatch with the input left on do.
+        run: |
+          if [ "${{ github.event_name }}" = "push" ] || [ "${{ inputs.dispatch }}" = "false" ]; then
+            python3 tools/complete_cells.py
+          else
+            python3 tools/complete_cells.py --dispatch
+          fi

@@ -85,8 +85,7 @@ def main(argv: list[str] | None = None, existing=published) -> int:
         for tag, names in clash.items():
             print(f"::notice::{tag} keeps {', '.join(names)} as published")
         if clash and drop(args.incoming, clash) == 0:
-            print("::error::every cell built is already published, so there is nothing to fill")
-            return 1
+            print("::notice::every cell built is already published, so there is nothing to fill")
         return 0
     for tag, names in clash.items():
         level = "warning" if args.replace else "error"

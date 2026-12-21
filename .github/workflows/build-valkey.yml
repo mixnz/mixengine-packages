@@ -103,19 +103,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 tools/no_clobber.py incoming ${{ inputs.replace && '--replace' || '' }} ${{ inputs.fill && '--fill' || '' }}
-      # Also before anything is uploaded: a version missing a cell its README row promises is
-      # not published at all. See tools/complete_cells.py.
-      - name: refuse to publish a version with a missing cell
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 tools/complete_cells.py incoming
       - name: publish one release per version
         env:
           GH_TOKEN: ${{ github.token }}
           REPLACE: ${{ inputs.replace && 'true' || '' }}
         run: |
           set -euo pipefail
-          versions=$(jq -r '.version' incoming/*.json | sort -u)
+          shopt -s nullglob
+          manifests=(incoming/*.json)
+          # A fill run whose missing cells could not be built leaves nothing to upload, which is
+          # an answer rather than a failure.
+          if [ ${#manifests[@]} -eq 0 ]; then echo "::notice::nothing to upload"; exit 0; fi
+          versions=$(jq -r '.version' "${manifests[@]}" | sort -u)
           for version in $versions; do
             tag="valkey-$version"
             assets=()

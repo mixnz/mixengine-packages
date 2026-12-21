@@ -73,13 +73,14 @@ class Main(unittest.TestCase):
                          ["go-1.27.5-macos-aarch64.tar.zst.json"])
         self.assertFalse((directory / "go-1.27.5-linux-x86_64.tar.zst").exists())
 
-    def test_fill_with_nothing_missing_is_an_error_rather_than_an_empty_upload(self):
+    def test_fill_with_nothing_missing_is_an_answer_and_leaves_nothing_to_upload(self):
         directory = incoming(("go", "1.27.5", "linux-x86_64"))
         taken = lambda tag: {"go-1.27.5-linux-x86_64.tar.zst",  # noqa: E731
                              "go-1.27.5-linux-x86_64.tar.zst.json"}
         with contextlib.redirect_stdout(io.StringIO()) as out:
-            self.assertEqual(no_clobber.main([str(directory), "--fill"], existing=taken), 1)
+            self.assertEqual(no_clobber.main([str(directory), "--fill"], existing=taken), 0)
         self.assertIn("nothing to fill", out.getvalue())
+        self.assertEqual(list(directory.glob("*.json")), [])
 
     def test_nothing_taken_passes(self):
         directory = incoming(("ruby", "3.4.11", "windows-x86_64"))
@@ -98,16 +99,14 @@ class Workflows(unittest.TestCase):
                           workflow.name)
             self.assertNotIn('"${assets[@]}" --clobber', text, workflow.name)
 
-    def test_every_build_workflow_offers_fill_and_checks_for_missing_cells_before_it_uploads(self):
+    def test_every_build_workflow_offers_fill_and_never_blocks_on_a_missing_cell(self):
         root = Path(__file__).resolve().parent.parent / ".github" / "workflows"
         for workflow in sorted(root.glob("build-*.yml")):
             text = workflow.read_text(encoding="utf-8")
             self.assertIn("\n      fill:\n", text, workflow.name)
             self.assertIn("inputs.fill && '--fill'", text, workflow.name)
-            self.assertLess(text.index("tools/no_clobber.py incoming"),
-                            text.index("tools/complete_cells.py incoming"), workflow.name)
-            self.assertLess(text.index("tools/complete_cells.py incoming"),
-                            text.index('gh release upload "$tag"'), workflow.name)
+            # A release short of a cell is published and filled later, never blocked.
+            self.assertNotIn("complete_cells", text, workflow.name)
 
 
 if __name__ == "__main__":
