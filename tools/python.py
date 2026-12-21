@@ -937,7 +937,11 @@ def main() -> None:
     # Last, and after the strip on purpose: rewriting a RUNPATH moves a binary's program headers, and
     # `strip` then changes something a loader can see in `lib/libpython3.so`, which its own proof
     # rightly refuses. The libraries bundled here are the distribution's own, already stripped.
-    added += bundle_system_libraries(tree, target[0])
+    bundled = bundle_system_libraries(tree, target[0])
+    added += bundled
+    # A path `prune` deleted and the bundle put back is neither removed nor added by upstream's
+    # standards, and declaring it removed while it is in the tree fails `borrow.declare`.
+    removed = [path for path in removed if path not in bundled]
     manifest = describe(tree, version, target, url, actual, tag, added, removed, changed)
     manifest["smoke"] = smoke(tree, version, manifest)
 
