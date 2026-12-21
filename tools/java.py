@@ -134,6 +134,9 @@ def catalogue(line: int, target: tuple[str, str]) -> list[dict]:
                 "version": match.group(1),
                 "release": release["release_name"],
                 "url": package["link"],
+                # The name the Marketplace gives the package. Microsoft's `.sha256sum.txt` uses it,
+                # while the download link carries a build number (`-1-`) the checksum file omits.
+                "name": package["name"],
                 # `sha256sum`, and never the `sha265sum` beside it: the Marketplace document
                 # carries both spellings with one value, and only one of them is a word.
                 "sha256": package["sha256sum"].lower(),
@@ -437,14 +440,18 @@ def smoke(tree: Path, version: str, manifest: dict, target: tuple[str, str]) -> 
     }
 
 
-def published_hash(checksums_url: str, archive_name: str) -> str:
-    """The SHA-256 in Microsoft's ``.sha256sum.txt`` beside the archive: ``<digest>  <name>``."""
+def published_hash(checksums_url: str, *archive_names: str) -> str:
+    """The SHA-256 in Microsoft's ``.sha256sum.txt`` beside the archive: ``<digest>  <name>``.
+
+    The file may name the archive as the download link does or as the Marketplace does; either is
+    accepted, and the digest is still compared with the Marketplace's and with the downloaded bytes.
+    """
     text = borrow.fetch(checksums_url, headers=AGENT).decode("utf-8", "replace")
     for line in text.splitlines():
         digest, _, name = line.strip().partition("  ")
-        if name.strip().lstrip("*") == archive_name and len(digest) == 64:
+        if name.strip().lstrip("*") in archive_names and len(digest) == 64:
             return digest.lower()
-    raise SystemExit(f"{checksums_url} states no SHA-256 for {archive_name}: {text[:200]!r}")
+    raise SystemExit(f"{checksums_url} states no SHA-256 for {' or '.join(archive_names)}: {text[:200]!r}")
 
 
 def main() -> None:
@@ -466,7 +473,7 @@ def main() -> None:
 
     suffix = TARGETS[target][3]
     archive_name = entry["url"].rsplit("/", 1)[-1]
-    stated = published_hash(entry["checksums"], archive_name)
+    stated = published_hash(entry["checksums"], archive_name, entry["name"])
     if stated != entry["sha256"]:
         raise SystemExit(
             f"Microsoft's two statements of {archive_name} disagree: the marketplace entry says "

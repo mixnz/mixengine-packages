@@ -346,6 +346,39 @@ def strip_unportable(tree: Path, operating_system: str) -> list[str]:
     return removed
 
 
+def bundle_system_libraries(tree: Path, operating_system: str) -> list[str]:
+    """Carry the libraries a compiled module needs and a machine may not have, and say which.
+
+    From 3.14.11 on, upstream links `_curses`, `_curses_panel` and `readline` against the build
+    image's `libncursesw.so.6` and `libtinfo.so.6` instead of carrying a copy. A machine without the
+    ncurses runtime then cannot import `readline`, which is what the REPL's line editing is made of,
+    and `relocate.verify` is right to refuse a tree that reaches outside itself. Deleting the modules
+    would keep the rule by losing `curses` and `readline`; bundling the two libraries keeps both.
+
+    **Nothing is touched when nothing is needed.** `relocate.bundle` rewrites the RUNPATH of every
+    binary it walks even when it copied nothing, and an interpreter whose bytes changed for no reason
+    would be a difference nobody could explain. Linux only: the other cells passed without it.
+
+    Answers the paths it added. The libraries come from the build image, so the glibc they need is
+    measured afterwards by :func:`relocate.floor` like everything else in the archive.
+    """
+    if operating_system != "linux":
+        return []
+    foreign = {
+        spelling
+        for path in relocate.machine_files(tree)
+        for spelling, resolved in relocate.dependencies(path, tree / "bin")
+        if not relocate.is_system(spelling, resolved)
+        and not (resolved is not None and relocate.inside(resolved, tree))
+    }
+    if not foreign:
+        return []
+    bundled = relocate.bundle(tree)
+    print(f"bundled {', '.join(sorted(bundled))}, which compiled modules need and a machine may not have")
+    relocate.bundled_licences(tree, bundled)
+    return [f"lib/{name}" for name in sorted(bundled)]
+
+
 def strip_symbols(tree: Path, operating_system: str) -> dict[str, str]:
     """Take the symbol tables out of every binary in the tree, and prove nothing else went with them.
 
@@ -895,6 +928,7 @@ def main() -> None:
     # describe the tree that ships, and the smoke test is what stands between a keep-list and a
     # runtime that was quietly cut in half.
     removed = prune(tree, target[0]) + strip_unportable(tree, target[0])
+    added += bundle_system_libraries(tree, target[0])
     # Last of the three, and after the deletions on purpose: `prune` takes whole binaries out of the
     # tree on Unix, and stripping one on its way to the bin is work done twice and a saving reported
     # for a file that will not ship.
