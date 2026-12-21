@@ -176,11 +176,11 @@ def build(spc: Path, work: Path, branch: str) -> Path:
         # that built it, where the musl build would have run anywhere. That floor is measured off
         # the finished binary and recorded in the manifest rather than assumed, so the index can
         # state it and a client can refuse the install instead of producing a loader error.
+        #
+        # v3 still reads `SPC_LIBC`, and with it and no `SPC_TARGET` picks the runner's own gcc and
+        # glibc, as v2 did. Setting `SPC_TARGET` instead selects the zig toolchain, whose bundled
+        # libc headers clash with `-I/usr/include` in the sqlite shell build.
         env["SPC_LIBC"] = "glibc"
-        if spc_version(branch) == SPC_V3_VERSION:
-            # v3 names this `SPC_TARGET`, which supersedes `SPC_LIBC`; `native-native-gnu` links the
-            # runner's own glibc, which is what `SPC_LIBC=glibc` meant in v2.
-            env["SPC_TARGET"] = "native-native-gnu"
 
     # No PHP release here was written for C23, and C23 removed the old-style function definition —
     # `bc_add(n1, n2, result, scale_min)` with the parameter types on the lines below it, which is
