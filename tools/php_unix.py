@@ -177,10 +177,14 @@ def build(spc: Path, work: Path, branch: str) -> Path:
         # the finished binary and recorded in the manifest rather than assumed, so the index can
         # state it and a client can refuse the install instead of producing a loader error.
         #
-        # v3 still reads `SPC_LIBC`, and with it and no `SPC_TARGET` picks the runner's own gcc and
-        # glibc, as v2 did. Setting `SPC_TARGET` instead selects the zig toolchain, whose bundled
-        # libc headers clash with `-I/usr/include` in the sqlite shell build.
+        # v3 defaults to the zig toolchain on Linux, because its own `env.ini` sets `SPC_TARGET`, and
+        # zig's bundled libc headers clash with `-I/usr/include` in the sqlite shell build. `SPC_LIBC`
+        # alone does not undo that once `SPC_TARGET` is set, so the runner's gcc and glibc, which is
+        # what v2 used, are asked for by name.
         env["SPC_LIBC"] = "glibc"
+        if spc_version(branch) == SPC_V3_VERSION:
+            env["SPC_TOOLCHAIN"] = "StaticPHP\\Toolchain\\GccNativeToolchain"
+            env["SPC_TARGET"] = "native-native-gnu"
 
     # No PHP release here was written for C23, and C23 removed the old-style function definition —
     # `bc_add(n1, n2, result, scale_min)` with the parameter types on the lines below it, which is
