@@ -359,6 +359,8 @@ def bundle_system_libraries(tree: Path, operating_system: str) -> list[str]:
     binary it walks even when it copied nothing, and an interpreter whose bytes changed for no reason
     would be a difference nobody could explain. Linux only: the other cells passed without it.
 
+    Runs after :func:`strip_symbols`, not before it: see the comment at the call.
+
     Answers the paths it added. The libraries come from the build image, so the glibc they need is
     measured afterwards by :func:`relocate.floor` like everything else in the archive.
     """
@@ -928,11 +930,14 @@ def main() -> None:
     # describe the tree that ships, and the smoke test is what stands between a keep-list and a
     # runtime that was quietly cut in half.
     removed = prune(tree, target[0]) + strip_unportable(tree, target[0])
-    added += bundle_system_libraries(tree, target[0])
-    # Last of the three, and after the deletions on purpose: `prune` takes whole binaries out of the
-    # tree on Unix, and stripping one on its way to the bin is work done twice and a saving reported
-    # for a file that will not ship.
+    # After the deletions on purpose: `prune` takes whole binaries out of the tree on Unix, and
+    # stripping one on its way to the bin is work done twice and a saving reported for a file that
+    # will not ship.
     changed = strip_symbols(tree, target[0])
+    # Last, and after the strip on purpose: rewriting a RUNPATH moves a binary's program headers, and
+    # `strip` then changes something a loader can see in `lib/libpython3.so`, which its own proof
+    # rightly refuses. The libraries bundled here are the distribution's own, already stripped.
+    added += bundle_system_libraries(tree, target[0])
     manifest = describe(tree, version, target, url, actual, tag, added, removed, changed)
     manifest["smoke"] = smoke(tree, version, manifest)
 
